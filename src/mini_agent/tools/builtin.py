@@ -173,6 +173,12 @@ class EditFileTool(BaseTool):
         if not target.is_file():
             return ToolResult(success=False, output=f"文件不存在: {path}")
 
+        if old_text == new_text:
+            return ToolResult(
+                success=False,
+                output=f"修改被拦截：new_text 与 old_text 完全相同，未对 {path} 产生任何改动。请重新思考修复方案。",
+            )
+
         content = target.read_text(encoding="utf-8")
         count = content.count(old_text)
         if count == 0:
@@ -186,9 +192,21 @@ class EditFileTool(BaseTool):
                 output=f"修改失败：old_text 在 {path} 中出现 {count} 次，请补充更多上下文行以保证唯一性。",
             )
 
+        idx = content.index(old_text)
+        start_line = content[:idx].count("\n") + 1
         updated = content.replace(old_text, new_text, 1)
         target.write_text(updated, encoding="utf-8")
-        return ToolResult(success=True, output=f"成功更新文件: {path}")
+
+        # 自动返回修改点附近前后 8 行带行号的局部预览，避免模型改完忘记文件现状
+        updated_lines = updated.splitlines()
+        new_span = max(1, new_text.count("\n") + 1)
+        preview_start = max(1, start_line - 6)
+        preview_end = min(len(updated_lines), start_line + new_span + 6)
+        snippet = [f"{ln:4d} | {updated_lines[ln - 1]}" for ln in range(preview_start, preview_end + 1)]
+        return ToolResult(
+            success=True,
+            output=f"成功更新文件: {path}（修改点附近第 {preview_start}-{preview_end} 行预览）\n" + "\n".join(snippet),
+        )
 
 
 class RunCommandTool(BaseTool):
@@ -246,12 +264,21 @@ def create_default_registry(
     repo_root: Path,
     command_timeout: int = 30,
     max_output_chars: int = 4000,
+    skill_manager: Any | None = None,
 ) -> ToolRegistry:
-    """构建 Phase 1 默认工具注册表。"""
+    """构建完整研发工具注册表（基础文件/命令工具 + AST 大纲 + 混合检索 + 可选 Skills 加载）。"""
+    from mini_agent.rag.retriever import HybridCodeSearchTool
+    from mini_agent.skills.manager import LoadSkillTool
+    from mini_agent.tools.ast_tools import CodeOutlineTool
+
     registry = ToolRegistry()
     registry.register(ListFilesTool(repo_root))
+    registry.register(CodeOutlineTool(repo_root))
     registry.register(ReadFileTool(repo_root))
     registry.register(SearchCodeTool(repo_root))
+    registry.register(HybridCodeSearchTool(repo_root))
     registry.register(EditFileTool(repo_root))
     registry.register(RunCommandTool(repo_root, timeout=command_timeout, max_output_chars=max_output_chars))
+    if skill_manager is not None:
+        registry.register(LoadSkillTool(skill_manager))
     return registry

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mini-coding-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "轻量级自主代码修复与需求交付 Agent（支持上下文工程、Skills 与自动化评测）"
 readme = "README.md"
 requires-python = ">=3.10"

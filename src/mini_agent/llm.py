@@ -1,4 +1,4 @@
-"""OpenAI 兼容大模型客户端封装（支持重试与 Token 用量统计）。"""
+"""OpenAI 兼容大模型客户端封装（支持超时控制、重试、多模型分级路由与 Token 统计）。"""
 
 from __future__ import annotations
 
@@ -43,22 +43,29 @@ class LLMResponse:
     usage: TokenUsage = field(default_factory=TokenUsage)
     latency_ms: int = 0
     finish_reason: str = ""
+    model: str = ""
 
 
 class LLMClient:
-    """基于 OpenAI 协议的统一模型调用客户端（适配硅基流动等平台）。"""
+    """基于 OpenAI 协议的统一模型调用客户端（支持主/辅模型分级路由）。"""
 
     def __init__(self, config: AgentConfig) -> None:
         if not config.api_key or config.api_key == "sk-replace-with-your-siliconflow-key":
             raise ValueError("未检测到有效的 OPENAI_API_KEY，请先复制 .env.example 为 .env 并填入硅基流动 API Key。")
         self.config = config
-        self.client = OpenAI(api_key=config.api_key, base_url=config.base_url)
+        # 显式设置请求超时，避免免费/排队模型偶发挂死
+        self.client = OpenAI(
+            api_key=config.api_key,
+            base_url=config.base_url,
+            timeout=config.llm_timeout,
+        )
 
     def chat(
         self,
         messages: list[dict[str, Any]],
         tools: list[dict[str, Any]] | None = None,
         model: str | None = None,
+        max_tokens: int | None = None,
         max_retries: int = 3,
     ) -> LLMResponse:
         """发送对话请求，内置指数退避重试与耗时/Token 统计。"""
@@ -67,7 +74,7 @@ class LLMClient:
             "model": target_model,
             "messages": messages,
             "temperature": self.config.temperature,
-            "max_tokens": self.config.max_tokens_per_call,
+            "max_tokens": max_tokens or self.config.max_tokens_per_call,
         }
         if tools:
             kwargs["tools"] = tools
@@ -107,6 +114,7 @@ class LLMClient:
                     usage=usage,
                     latency_ms=latency_ms,
                     finish_reason=choice.finish_reason or "",
+                    model=target_model,
                 )
             except (RateLimitError, APITimeoutError, APIConnectionError) as exc:
                 last_err = exc
@@ -116,3 +124,18 @@ class LLMClient:
                     raise
 
         raise RuntimeError(f"模型调用失败: {last_err}")
+
+    def chat_fast(
+        self,
+        messages: list[dict[str, Any]],
+        max_tokens: int = 512,
+        max_retries: int = 2,
+    ) -> LLMResponse:
+        """路由至轻量辅助模型（AGENT_FAST_MODEL），用于历史上下文摘要压缩等低成本任务。"""
+        return self.chat(
+            messages=messages,
+            tools=None,
+            model=self.config.fast_model,
+            max_tokens=max_tokens,
+            max_retries=max_retries,
+        )

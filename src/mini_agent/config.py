@@ -20,8 +20,15 @@ class AgentConfig:
     max_steps: int = 12
     max_tokens_per_call: int = 2048
     command_timeout: int = 30
+    llm_timeout: float = 60.0
     temperature: float = 0.1
     max_tool_output_chars: int = 4000
+    # 上下文工程与 Skills 配置
+    context_token_budget: int = 8000
+    context_keep_recent_turns: int = 3
+    enable_context_compact: bool = True
+    enable_skills: bool = True
+    skills_dir: Path | None = None
 
     @classmethod
     def from_env(cls, env_file: Path | None = None) -> "AgentConfig":
@@ -36,6 +43,9 @@ class AgentConfig:
         model = os.getenv("AGENT_MODEL", "deepseek-ai/DeepSeek-V3").strip()
         fast_model = os.getenv("AGENT_FAST_MODEL", "Qwen/Qwen2.5-7B-Instruct").strip()
 
+        raw_skills_dir = os.getenv("AGENT_SKILLS_DIR", "").strip()
+        skills_dir = Path(raw_skills_dir) if raw_skills_dir else None
+
         return cls(
             api_key=api_key,
             base_url=base_url,
@@ -44,8 +54,14 @@ class AgentConfig:
             max_steps=int(os.getenv("AGENT_MAX_STEPS", "12")),
             max_tokens_per_call=int(os.getenv("AGENT_MAX_TOKENS_PER_CALL", "2048")),
             command_timeout=int(os.getenv("AGENT_COMMAND_TIMEOUT", "30")),
+            llm_timeout=float(os.getenv("AGENT_LLM_TIMEOUT", "60")),
             temperature=float(os.getenv("AGENT_TEMPERATURE", "0.1")),
             max_tool_output_chars=int(os.getenv("AGENT_MAX_TOOL_OUTPUT_CHARS", "4000")),
+            context_token_budget=int(os.getenv("AGENT_CONTEXT_TOKEN_BUDGET", "8000")),
+            context_keep_recent_turns=int(os.getenv("AGENT_CONTEXT_KEEP_RECENT_TURNS", "3")),
+            enable_context_compact=os.getenv("AGENT_ENABLE_CONTEXT_COMPACT", "true").lower() != "false",
+            enable_skills=os.getenv("AGENT_ENABLE_SKILLS", "true").lower() != "false",
+            skills_dir=skills_dir,
         )
 
 
