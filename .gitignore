@@ -11,6 +11,7 @@ venv/
 # 敏感配置与运行产物
 .env
 traces/
+eval_results/
 .pytest_cache/
 .coverage
 

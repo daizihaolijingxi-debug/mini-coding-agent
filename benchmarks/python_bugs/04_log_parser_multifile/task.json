@@ -1,0 +1,8 @@
+{
+  "id": "04_log_parser_multifile",
+  "title": "跨文件日志解析与统计模块缺陷",
+  "difficulty": "medium",
+  "category": "multi-file",
+  "task": "运行 pytest 查看失败用例，跨文件排查 parser.py 与 stats.py 中的日志级别解析和错误率计算 Bug，修复后确保所有测试通过。",
+  "test_command": "pytest -q"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "03_rate_limiter_window",
+  "title": "滑动窗口限流器时间边界缺陷",
+  "difficulty": "medium",
+  "category": "concurrency-algo",
+  "task": "运行 pytest 查看失败用例，修复 rate_limiter.py 中滑动窗口过期清理与限流阈值判断的 Bug，直到所有测试通过。",
+  "test_command": "pytest -q"
+}

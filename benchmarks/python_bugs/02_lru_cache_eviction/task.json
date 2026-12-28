@@ -1,0 +1,8 @@
+{
+  "id": "02_lru_cache_eviction",
+  "title": "LRU 缓存访问顺序未刷新导致误淘汰",
+  "difficulty": "easy",
+  "category": "data-structure",
+  "task": "运行 pytest 查看失败用例，修复 lru_cache.py 中的 LRU 淘汰逻辑，保证 get/put 均正确维护最近使用顺序且不超出容量。",
+  "test_command": "pytest -q"
+}

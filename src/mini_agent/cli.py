@@ -9,9 +9,12 @@ from typing import Any
 import typer
 from rich.console import Console
 from rich.panel import Panel
+from rich.table import Table
 
 from mini_agent.agent.runner import AgentRunner
 from mini_agent.config import AgentConfig
+from mini_agent.eval.report import load_eval_result, render_ablation_report, render_single_report, save_eval_result
+from mini_agent.eval.runner import EVAL_PROFILES, EvalRunner, discover_tasks
 from mini_agent.llm import LLMClient
 from mini_agent.skills.manager import SkillManager
 from mini_agent.tools.builtin import create_default_registry
@@ -126,6 +129,119 @@ def solve(
             border_style=border,
         )
     )
+
+
+@app.command("eval")
+def run_eval(
+    suite: Path = typer.Option(Path("benchmarks/python_bugs"), "--suite", "-s", help="基准任务集目录路径"),
+    profile: str = typer.Option("full", "--profile", "-p", help="配置档位: baseline | no_compact | no_skills | full"),
+    limit: int | None = typer.Option(None, "--limit", "-n", help="仅评测前 N 道题（控制 Token 消耗）"),
+    max_steps: int | None = typer.Option(None, "--max-steps", help="覆盖每题最大执行步数"),
+    out_dir: Path = typer.Option(Path("eval_results"), "--out-dir", help="评测 JSON 与 Markdown 报告输出目录"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="零 API 消耗校验题库初始状态（确认每题存在待修复 Bug）"),
+) -> None:
+    """批量运行自动化 Eval 评测并输出客观验收报表。"""
+    if profile not in EVAL_PROFILES:
+        console.print(f"[bold red]无效档位 `{profile}`，可选：{', '.join(EVAL_PROFILES.keys())}[/bold red]")
+        raise typer.Exit(code=1)
+
+    suite_path = suite.resolve()
+    try:
+        tasks = discover_tasks(suite_path)
+    except FileNotFoundError as exc:
+        console.print(f"[bold red]{exc}[/bold red]")
+        raise typer.Exit(code=1) from exc
+
+    if limit is not None:
+        tasks = tasks[: max(1, limit)]
+    if not tasks:
+        console.print(f"[bold red]基准集目录 {suite_path} 下未发现有效任务（缺少 task.json）[/bold red]")
+        raise typer.Exit(code=1)
+
+    config = AgentConfig.from_env()
+    if max_steps is not None:
+        config = replace(config, max_steps=max_steps)
+
+    evaluator = EvalRunner(base_config=config, trace_dir=Path("traces/eval"))
+
+    if dry_run:
+        console.print(f"[bold cyan]开始 Dry-Run 题库基线校验（共 {len(tasks)} 题，零 API 消耗）...[/bold cyan]")
+        checks = evaluator.dry_run(tasks)
+        table = Table(title="基准集初始状态校验")
+        table.add_column("任务 ID", style="cyan")
+        table.add_column("初始测试状态")
+        table.add_column("判定")
+        all_valid = True
+        for tid, passed, _ in checks:
+            if passed:
+                all_valid = False
+                table.add_row(tid, "[yellow]PASSED[/yellow]", "[red]异常（初始不应通过）[/red]")
+            else:
+                table.add_row(tid, "[green]FAILED（符合预期）[/green]", "[green]有效题[/green]")
+        console.print(table)
+        if not all_valid:
+            raise typer.Exit(code=1)
+        return
+
+    console.print(
+        Panel.fit(
+            f"[bold cyan]基准集[/bold cyan]: {suite_path.name}（共 {len(tasks)} 题）\n"
+            f"[bold cyan]配置档位[/bold cyan]: {profile}  |  [bold cyan]主模型[/bold cyan]: {config.model}",
+            title="Mini Coding Agent Eval 启动",
+        )
+    )
+
+    result = evaluator.evaluate(
+        tasks=tasks,
+        suite_name=suite_path.name,
+        profile=profile,
+        on_progress=lambda msg: console.print(f"[yellow]{msg}[/yellow]"),
+    )
+    json_path = save_eval_result(result, out_dir)
+    md_text = render_single_report(result)
+    md_path = json_path.with_suffix(".md")
+    md_path.write_text(md_text, encoding="utf-8")
+
+    table = Table(title=f"Eval 汇总（{profile} | 通过率 {result.solve_rate:.1f}%）")
+    table.add_column("任务 ID", style="cyan")
+    table.add_column("验收")
+    table.add_column("步数", justify="right")
+    table.add_column("总 Tokens", justify="right")
+    table.add_column("耗时(s)", justify="right")
+    table.add_column("失败归因")
+    for t in result.tasks:
+        badge = "[green]PASS[/green]" if t.solved else "[red]FAIL[/red]"
+        table.add_row(t.task_id, badge, str(t.steps), str(t.total_tokens), str(t.duration_sec), t.failure_reason or "-")
+    console.print(table)
+    console.print(f"[dim]JSON 结果: {json_path}\nMarkdown 报告: {md_path}[/dim]")
+
+
+@app.command("report")
+def generate_report(
+    results_dir: Path = typer.Option(Path("eval_results"), "--results-dir", "-d", help="包含 eval_*.json 的结果目录"),
+    output: Path = typer.Option(Path("eval_results/ablation_report.md"), "--output", "-o", help="消融对比报表输出路径"),
+) -> None:
+    """汇总多组不同档位的评测 JSON，生成标准 Markdown 消融实验对比表。"""
+    if not results_dir.is_dir():
+        console.print(f"[bold red]结果目录不存在: {results_dir}[/bold red]")
+        raise typer.Exit(code=1)
+
+    json_files = sorted(results_dir.glob("eval_*.json"))
+    if not json_files:
+        console.print(f"[bold yellow]未在 {results_dir} 中找到 eval_*.json 文件。[/bold yellow]")
+        raise typer.Exit(code=1)
+
+    # 每个 profile 取最新一次运行结果参与对比
+    latest_by_profile = {}
+    for jf in json_files:
+        res = load_eval_result(jf)
+        latest_by_profile[res.profile] = res
+
+    ordered = [latest_by_profile[p] for p in EVAL_PROFILES if p in latest_by_profile]
+    md = render_ablation_report(ordered)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(md, encoding="utf-8")
+    console.print(Panel(md, title=f"消融对比报表已生成 -> {output}", border_style="green"))
 
 
 if __name__ == "__main__":

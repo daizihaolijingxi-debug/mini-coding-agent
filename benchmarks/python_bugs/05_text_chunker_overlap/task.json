@@ -1,0 +1,8 @@
+{
+  "id": "05_text_chunker_overlap",
+  "title": "RAG 文本切块器重叠步长与空输入缺陷",
+  "difficulty": "medium",
+  "category": "rag-utility",
+  "task": "运行 pytest 查看失败用例，修复 chunker.py 中文本重叠切块的参数校验与边界截断 Bug，保证所有测试通过。",
+  "test_command": "pytest -q"
+}
