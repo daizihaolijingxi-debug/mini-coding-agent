@@ -75,6 +75,22 @@ mini-agent eval --suite benchmarks/python_bugs --profile full
 mini-agent report --results-dir eval_results --output eval_results/ablation_report.md
 ```
 
+## 实测消融实验结果（Ablation Study）
+
+在内置 `benchmarks/python_bugs`（5 类多场景 Python Bug 任务集，单题上限 12 步，外部沙箱独立 `pytest` 客观验真）上，围绕**底座模型能力**与**上下文压缩 + Skills 策略**开展实测对比（辅助摘要模型均为 `Qwen/Qwen2.5-7B-Instruct`）：
+
+| 底座主模型 | 配置档位 | 任务通过率 | 工具成功率 | 平均步数 | 平均耗时 | 平均 Prompt Tokens | 平均总 Tokens | Token 相对变化 | 压缩次数 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Qwen/Qwen2.5-7B-Instruct` | `baseline` | 0/5 (0.0%) | 51.0% | 9.2 | 74.77s | 24,467 | 25,863 | 基准 | 0 |
+| `Qwen/Qwen2.5-7B-Instruct` | `full` | **1/5 (20.0%)** | **64.8%** | 9.6 | **71.41s** | 26,760 | 29,226 | +13.0% *(注1)* | 10 |
+| `deepseek-ai/DeepSeek-V3` | `baseline` | 3/5 (60.0%) | 62.7% | 11.2 | 65.64s | 32,099 | 33,387 | 基准 | 0 |
+| `deepseek-ai/DeepSeek-V3` | `full` | **4/5 (80.0%)** | **63.5%** | **11.0** | **60.27s** | **29,570** | **30,981** | **-7.2%** *(Prompt -7.9%)* | 21 |
+
+**关键实验洞察**：
+1. **全维度正收益**：在 `DeepSeek-V3` 上启用分层上下文压缩与 Skills 渐进式加载后，任务通过率由 **60% 提升至 80%（+20 pp）**，平均耗时降低 **8.2%**，计入 21 次轻量模型摘要开销后平均总 Token 仍净降 **7.2%**（如 `02_lru_cache_eviction` 由 12 步熔断失败/44,868 Tokens 改善为 10 步通过/30,219 Tokens，单题降本 **32.6%**）。
+2. **早停偏差与客观验真（注 1）**：`Qwen2.5-7B` 的 `baseline` 在部分题目中仅走 3~7 步即产生幻觉提前放弃（被外部独立 `pytest` 拦截判 `test_still_failing`），拉低了基线平均 Token；同维度单题（如 `03_rate_limiter_window`）开启 `full` 后由 12 步失败转为 6 步通过，Token 下降 **54.1%**。
+3. **大小模型分级路由**：强推理主模型（`DeepSeek-V3`）负责规划与代码修复 + 轻量模型（`Qwen2.5-7B`）负责上下文压缩，在效果（80% vs 20%）与成本之间取得了显著优势。
+
 ## 版本演进
 
 - **v0.1.0（Phase 1）**：核心 ReAct 循环、5 大原子工具、路径安全边界、JSONL Trace 落盘与演示仓库。
