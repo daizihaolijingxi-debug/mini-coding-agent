@@ -4,16 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mini-coding-agent"
-version = "0.3.0"
-description = "轻量级自主代码修复与需求交付 Agent（支持上下文工程、Skills 与自动化评测）"
+version = "0.4.0"
+description = "轻量级自主代码修复与需求交付 Agent（支持 Multi-Agent 状态图、上下文工程、Skills、Eval 与 Web 可视化演示台）"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    "fastapi>=0.115.0",
     "openai>=1.50.0",
     "pydantic>=2.7.0",
     "python-dotenv>=1.0.1",
     "rich>=13.7.0",
     "typer>=0.12.0",
+    "uvicorn>=0.32.0",
 ]
 
 [project.optional-dependencies]

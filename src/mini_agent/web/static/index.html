@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Coding Agent Studio v0.4</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #12192e;
+      --panel-2: #18223d;
+      --border: #263459;
+      --text: #e6edf7;
+      --muted: #8ea0c2;
+      --blue: #3b82f6;
+      --purple: #8b5cf6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --pink: #ec4899;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 25, 46, 0.92);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: 0.4px; }
+    .badge {
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.18);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.4);
+    }
+    .tabs { display: flex; gap: 8px; }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    .tab-btn.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+    main { max-width: 1440px; margin: 0 auto; padding: 18px 24px 32px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* 控制栏 */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+    }
+    .toolbar label { font-size: 13px; color: var(--muted); }
+    select, button.primary {
+      border-radius: 8px;
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+    select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      min-width: 220px;
+    }
+    button.primary {
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 9px 18px;
+    }
+    button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+    /* 状态图可视化卡片 */
+    .graph-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+    }
+    .graph-title {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .nodes-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .node-box {
+      flex: 1;
+      min-width: 170px;
+      background: var(--panel-2);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      transition: all 0.25s;
+    }
+    .node-box.active {
+      border-color: var(--blue);
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+      transform: translateY(-2px);
+    }
+    .node-box.done { border-color: var(--green); }
+    .node-box.fail { border-color: var(--amber); }
+    .node-name { font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; }
+    .node-desc { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .arrow { color: var(--muted); font-size: 18px; font-weight: 700; }
+
+    /* KPI 卡片 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+    .kpi .k-label { font-size: 12px; color: var(--muted); }
+    .kpi .k-val { font-size: 22px; font-weight: 700; margin-top: 4px; }
+
+    /* 双栏主视区 */
+    .split {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 16px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 11px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      background: rgba(24, 34, 61, 0.7);
+      display: flex;
+      justify-content: space-between;
+    }
+    .stream-body {
+      padding: 12px 14px;
+      height: 500px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .evt {
+      background: var(--panel-2);
+      border-left: 3px solid var(--blue);
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .evt.role-planner { border-left-color: var(--blue); }
+    .evt.role-coder { border-left-color: var(--purple); }
+    .evt.role-reviewer { border-left-color: var(--green); }
+    .evt.evt-compact { border-left-color: var(--pink); background: rgba(236, 72, 153, 0.08); }
+    .evt.evt-error { border-left-color: var(--red); background: rgba(239, 68, 68, 0.1); }
+    .evt-meta { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; gap: 8px; }
+    .tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .tag-planner { background: rgba(59,130,246,0.2); color: #93c5fd; }
+    .tag-coder { background: rgba(139,92,246,0.22); color: #c4b5fd; }
+    .tag-reviewer { background: rgba(16,185,129,0.22); color: #6ee7b7; }
+    .tag-compact { background: rgba(236,72,153,0.22); color: #f9a8d4; }
+    .tool-chip {
+      display: inline-block;
+      margin-top: 4px;
+      margin-right: 6px;
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      padding: 2px 7px;
+      background: #0d1426;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: #7dd3fc;
+    }
+
+    /* Diff 与 Plan 区域 */
+    .right-stack { display: flex; flex-direction: column; gap: 16px; }
+    .plan-box {
+      padding: 12px 14px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      max-height: 170px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .diff-box {
+      padding: 12px 14px;
+      height: 280px;
+      overflow: auto;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      background: #090e1a;
+    }
+    .diff-add { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; display: block; padding: 0 4px; }
+    .diff-del { background: rgba(239, 68, 68, 0.18); color: #fca5a5; display: block; padding: 0 4px; }
+    .diff-hunk { color: #93c5fd; display: block; padding: 2px 4px; }
+    .diff-ctx { color: #94a3b8; display: block; padding: 0 4px; }
+
+    /* Eval 消融大屏 */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-2); }
+    .bar-wrap { width: 160px; height: 10px; background: #0d1426; border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Mini Coding Agent Studio</h1>
+      <span class="badge">v0.4.0 · Multi-Agent StateGraph + SSE</span>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('live', this)">Multi-Agent 实时协同演示</button>
+      <button class="tab-btn" onclick="switchTab('eval', this)">Eval 消融实验大屏</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Tab 1: 实时协同 -->
+    <section id="view-live" class="view active">
+      <div class="toolbar">
+        <label>基准任务</label>
+        <select id="taskSelect"></select>
+
+        <label>运行模式</label>
+        <select id="modeSelect" style="min-width: 240px;">
+          <option value="replay">离线回放演示（0 成本 / 演示 Multi-Agent 打回闭环）</option>
+          <option value="multi">真实模型 · Multi-Agent 状态图 (Planner→Coder→Reviewer)</option>
+          <option value="single">真实模型 · Single-Agent (ReAct + 压缩 + Skills)</option>
+        </select>
+
+        <button class="primary" id="startBtn" onclick="startRun()">▶ 启动沙箱演示</button>
+        <span class="hint">隔离临时沙箱运行，绝不修改原始基准题</span>
+      </div>
+
+      <!-- 状态图节点流转 -->
+      <div class="graph-card">
+        <div class="graph-title">
+          <span>有向状态图实时流转（对标 LangGraph StateGraph：权限隔离 + 上下文隔离 + 条件边反思打回）</span>
+          <span id="graphStatus" style="color:#93c5fd;">就绪</span>
+        </div>
+        <div class="nodes-row">
+          <div class="node-box" id="node-planner">
+            <div class="node-name"><span>1. Planner</span><span id="st-planner">待机</span></div>
+            <div class="node-desc">只读权限 · AST/混合 RAG 定位根因 · 输出结构化 Plan</div>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="node-box" id="node-coder">
+            <div class="node-name"><span>2. Coder</span><span id="st-coder">待机</span></div>
+            <div class="node-desc">上下文隔离 · 仅基于 Plan/Feedback 精准局部修改</div>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="node-box" id="node-reviewer">
+            <div class="node-name"><span>3. Reviewer</span><span id="st-reviewer">待机</span></div>
+            <div class="node-desc">独立 Pytest 验收 + Diff 审查 + 防改测试守卫（失败打回）</div>
+          </div>
+          <div class="arrow">➔</div>
+          <div class="node-box" id="node-end" style="max-width:170px;">
+            <div class="node-name"><span>END</span><span id="st-end">-</span></div>
+            <div class="node-desc">验收通过 / 熔断交付</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 实时 KPI -->
+      <div class="kpi-grid">
+        <div class="kpi"><div class="k-label">累计执行步数</div><div class="k-val" id="kpiSteps">0</div></div>
+        <div class="kpi"><div class="k-label">累计 Token 消耗</div><div class="k-val" id="kpiTokens">0</div></div>
+        <div class="kpi"><div class="k-label">上下文压缩次数</div><div class="k-val" id="kpiCompact">0</div></div>
+        <div class="kpi"><div class="k-label">Reviewer 客观验收</div><div class="k-val" id="kpiStatus">未开始</div></div>
+      </div>
+
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head"><span>SSE 实时多角色协同轨迹</span><span id="runIdBadge" style="color:var(--muted);font-weight:400;"></span></div>
+          <div class="stream-body" id="streamBody">
+            <div class="evt">点击上方「▶ 启动沙箱演示」，实时观察 Planner → Coder → Reviewer 状态流转与工具调用。</div>
+          </div>
+        </div>
+
+        <div class="right-stack">
+          <div class="panel">
+            <div class="panel-head"><span>Planner 交接计划 / Reviewer 反思反馈</span></div>
+            <div class="plan-box" id="planBox">等待 Planner 输出结构化修改计划...</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>实时代码 Unified Diff</span><span id="diffFiles" style="color:var(--muted);font-weight:400;"></span></div>
+            <div class="diff-box" id="diffBox"><span class="diff-ctx">等待代码变更...</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Eval 消融实验大屏 -->
+    <section id="view-eval" class="view">
+      <div class="panel" style="margin-bottom:16px;">
+        <div class="panel-head">
+          <span>本地实测 Eval 消融对比结果（自动加载 eval_results/*.json）</span>
+          <button class="tab-btn" onclick="loadEvalResults()" style="padding:3px 10px;">刷新数据</button>
+        </div>
+        <div style="padding:16px;overflow-x:auto;" id="evalTableWrap">正在加载本地评测记录...</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let evtSource = null;
+    let totalSteps = 0, totalTokens = 0, totalCompactions = 0;
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      btn.classList.add('active');
+      if (name === 'eval') loadEvalResults();
+    }
+
+    async function loadBenchmarks() {
+      const res = await fetch('/api/benchmarks');
+      const data = await res.json();
+      const sel = document.getElementById('taskSelect');
+      sel.innerHTML = '';
+      (data.benchmarks || []).forEach(b => {
+        const opt = document.createElement('option');
+        opt.value = b.id;
+        opt.textContent = `${b.id} · ${b.title} [${b.difficulty}]`;
+        sel.appendChild(opt);
+      });
+    }
+
+    function resetUI() {
+      totalSteps = 0; totalTokens = 0; totalCompactions = 0;
+      document.getElementById('kpiSteps').textContent = '0';
+      document.getElementById('kpiTokens').textContent = '0';
+      document.getElementById('kpiCompact').textContent = '0';
+      document.getElementById('kpiStatus').textContent = '运行中...';
+      document.getElementById('kpiStatus').style.color = '#93c5fd';
+      document.getElementById('streamBody').innerHTML = '';
+      document.getElementById('planBox').textContent = '等待 Planner 输出结构化修改计划...';
+      document.getElementById('diffBox').innerHTML = '<span class="diff-ctx">等待代码变更...</span>';
+      document.getElementById('diffFiles').textContent = '';
+      ['planner', 'coder', 'reviewer', 'end'].forEach(n => {
+        const el = document.getElementById('node-' + n);
+        el.className = 'node-box';
+        document.getElementById('st-' + n).textContent = n === 'end' ? '-' : '待机';
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function appendEvent(cls, metaHtml, bodyHtml) {
+      const box = document.getElementById('streamBody');
+      const div = document.createElement('div');
+      div.className = 'evt ' + cls;
+      div.innerHTML = `<div class="evt-meta">${metaHtml}</div><div>${bodyHtml}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderDiff(diffText, files) {
+      document.getElementById('diffFiles').textContent = (files || []).join(', ');
+      if (!diffText) {
+        document.getElementById('diffBox').innerHTML = '<span class="diff-ctx">(暂无代码变更)</span>';
+        return;
+      }
+      const html = diffText.split('\n').map(line => {
+        const safe = escapeHtml(line);
+        if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${safe}</span>`;
+        if (line.startsWith('-') && !line.startsWith('---')) return `<span class="diff-del">${safe}</span>`;
+        if (line.startsWith('@@') || line.startsWith('---') || line.startsWith('+++')) return `<span class="diff-hunk">${safe}</span>`;
+        return `<span class="diff-ctx">${safe}</span>`;
+      }).join('');
+      document.getElementById('diffBox').innerHTML = html;
+    }
+
+    async function startRun() {
+      if (evtSource) { evtSource.close(); evtSource = null; }
+      resetUI();
+      const btn = document.getElementById('startBtn');
+      btn.disabled = true;
+
+      const taskId = document.getElementById('taskSelect').value || '02_lru_cache_eviction';
+      const mode = document.getElementById('modeSelect').value;
+      const resp = await fetch('/api/runs', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({task_id: taskId, mode})
+      });
+      const data = await resp.json();
+      document.getElementById('runIdBadge').textContent = `Run #${data.run_id}`;
+
+      evtSource = new EventSource(`/api/runs/${data.run_id}/stream`);
+      evtSource.addEventListener('message', (e) => {
+        const msg = JSON.parse(e.data);
+        handleEvent(msg.event, msg.data || {});
+      });
+      evtSource.addEventListener('stream_end', () => {
+        evtSource.close();
+        btn.disabled = false;
+      });
+      evtSource.onerror = () => {
+        evtSource.close();
+        btn.disabled = false;
+      };
+    }
+
+    function handleEvent(type, d) {
+      const role = d.role || 'agent';
+      const roleTag = `<span class="tag tag-${role}">${role}</span>`;
+
+      if (type === 'graph_node_start') {
+        document.getElementById('graphStatus').textContent = `Hop #${d.hop} · 正在执行 ${d.node.toUpperCase()}`;
+        const el = document.getElementById('node-' + d.node);
+        if (el) { el.className = 'node-box active'; document.getElementById('st-' + d.node).textContent = '执行中'; }
+      } else if (type === 'graph_node_end') {
+        const el = document.getElementById('node-' + d.node);
+        if (el) {
+          el.className = 'node-box done';
+          document.getElementById('st-' + d.node).textContent = `➔ ${d.next_node === '__END__' ? 'END' : d.next_node}`;
+        }
+      } else if (type === 'llm_step') {
+        totalSteps += 1;
+        totalTokens += (d.total_tokens || 0);
+        document.getElementById('kpiSteps').textContent = totalSteps;
+        document.getElementById('kpiTokens').textContent = totalTokens.toLocaleString();
+        const toolsHtml = (d.tool_calls || []).map(tc => `<span class="tool-chip">⚙ ${escapeHtml(tc.name)}(${escapeHtml(tc.arguments).slice(0, 90)})</span>`).join('');
+        appendEvent('role-' + role, `${roleTag}<span>Step ${d.step} · ${d.latency_ms}ms · ${d.total_tokens} tokens</span>`, `${escapeHtml(d.content || '(直接调用工具)')}<div>${toolsHtml}</div>`);
+      } else if (type === 'tool_result') {
+        const badge = d.success ? '<span style="color:#6ee7b7">OK</span>' : '<span style="color:#fca5a5">FAIL</span>';
+        appendEvent('role-' + role, `${roleTag}<span>工具返回: ${escapeHtml(d.tool)} [${badge}]</span>`, `<span style="color:var(--muted)">${escapeHtml((d.output_preview || '').slice(0, 220))}</span>`);
+      } else if (type === 'context_compacted') {
+        totalCompactions += 1;
+        document.getElementById('kpiCompact').textContent = totalCompactions;
+        appendEvent('evt-compact', `<span class="tag tag-compact">上下文压缩</span><span>估算 Token: ${d.before_tokens_est} → ${d.after_tokens_est}</span>`, `折叠工具输出 ${d.folded_tool_msgs} 条，摘要轮次 ${d.compacted_turns}（轻量模型辅助）`);
+      } else if (type === 'plan_ready') {
+        document.getElementById('planBox').textContent = d.plan;
+      } else if (type === 'diff_updated') {
+        renderDiff(d.unified_diff, d.changed_files);
+      } else if (type === 'review_result') {
+        const st = d.passed ? '<span style="color:#10b981;font-weight:700;">PASS</span>' : '<span style="color:#f59e0b;font-weight:700;">打回修复</span>';
+        document.getElementById('planBox').textContent = `[Reviewer 结论]\n${d.feedback}`;
+        appendEvent('role-reviewer', `<span class="tag tag-reviewer">reviewer</span><span>独立客观验收: ${st}</span>`, escapeHtml(d.feedback));
+      } else if (type === 'multi_agent_end' || type === 'task_end') {
+        const ok = !!d.success;
+        document.getElementById('kpiStatus').textContent = ok ? 'PASS ✓' : 'FAIL ✗';
+        document.getElementById('kpiStatus').style.color = ok ? '#10b981' : '#ef4444';
+        const endBox = document.getElementById('node-end');
+        endBox.className = 'node-box ' + (ok ? 'done' : 'fail');
+        document.getElementById('st-end').textContent = ok ? '交付成功' : '已熔断';
+        document.getElementById('graphStatus').textContent = ok ? '执行完成：客观验收通过' : '执行结束：未通过验收';
+      } else if (type === 'error') {
+        appendEvent('evt-error', '<span class="tag">ERROR</span>', escapeHtml(d.message));
+      }
+    }
+
+    async function loadEvalResults() {
+      const wrap = document.getElementById('evalTableWrap');
+      const res = await fetch('/api/eval-results');
+      const data = await res.json();
+      const list = data.results || [];
+      if (!list.length) {
+        wrap.innerHTML = '<p style="color:var(--muted)">暂未检测到本地 eval_results/eval_*.json，可运行 <code>mini-agent eval</code> 生成实测数据。</p>';
+        return;
+      }
+      let rows = list.map(r => `
+        <tr>
+          <td><code>${escapeHtml(r.model)}</code></td>
+          <td><span class="badge">${escapeHtml(r.profile)}</span></td>
+          <td>
+            <div class="bar-wrap"><div class="bar-fill" style="width:${r.solve_rate}%"></div></div>
+            <strong>${r.solved_tasks}/${r.total_tasks} (${r.solve_rate}%)</strong>
+          </td>
+          <td>${r.tool_success_rate}%</td>
+          <td>${r.avg_steps}</td>
+          <td>${r.avg_duration_sec}s</td>
+          <td>${Math.round(r.avg_prompt_tokens).toLocaleString()}</td>
+          <td><strong>${Math.round(r.avg_total_tokens).toLocaleString()}</strong></td>
+          <td>${r.total_compactions}</td>
+        </tr>`).join('');
+      wrap.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>主模型</th><th>档位</th><th>客观验收通过率</th><th>工具成功率</th><th>平均步数</th><th>平均耗时</th><th>平均 Prompt</th><th>平均总 Token</th><th>压缩次数</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+    }
+
+    loadBenchmarks();
+  </script>
+</body>
+</html>
